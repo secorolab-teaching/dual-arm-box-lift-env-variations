@@ -1,0 +1,8 @@
+# Joint configuration each arm resets to [rad]: folded above its own base, so that no sampled
+# mount or box size starts in collision (the 02 home reaches 0.46 m forward and does).
+
+[agents.arm1]
+home = [0.0, -0.6, 3.1416, -1.6, 0.0, 1.2, 1.5708]
+
+[agents.arm2]
+home = [0.0, -0.6, 3.1416, -1.6, 0.0, 1.2, 1.5708]

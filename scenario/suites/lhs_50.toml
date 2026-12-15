@@ -1,0 +1,5 @@
+# Latin hypercube over every variation point.
+method = "lhs"
+vary = ["arm1_mount", "arm2_mount", "box_size", "box_mass"]
+n = 50
+seed = 7

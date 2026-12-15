@@ -1,0 +1,14 @@
+# Table-top frame. Anywhere on the 1.6 m x 1.2 m top, 0.1 m in from the edges.
+[[param]]
+name = "arm1_x"
+unit = "m"
+dist = "uniform"
+low = -0.70
+high = 0.70
+
+[[param]]
+name = "arm1_y"
+unit = "m"
+dist = "uniform"
+low = -0.50
+high = 0.50

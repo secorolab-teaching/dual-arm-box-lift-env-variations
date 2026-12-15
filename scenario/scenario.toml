@@ -1,0 +1,52 @@
+# Two Kinova Gen3 arms (no grippers) on a table, one free box at the table centre.
+# Every value below is a ${name} placeholder in the templated files.
+
+# Files filled in per sample, and files copied unchanged into every instance.
+templated = ["dual_arm_box.scenex", "dual_arm_box_table.scenex"]
+copied = ["dual_arm_box.scene", "robot.toml"]
+
+# The value each variation point takes when it is not varied.
+# Mounts are in the table-top frame (origin at the table centre, table 1.6 m x 1.2 m).
+# box_l, box_w, box_h are the full edge lengths along the box's x, y, z.
+[nominal]
+arm1_x = -0.70
+arm1_y = 0.0
+arm2_x = 0.70
+arm2_y = 0.0
+box_l = 0.30
+box_w = 0.20
+box_h = 0.20
+box_mass = 0.5      # kg, independent of size
+box_friction = 0.8  # sliding friction coefficient of the box's surface; no variation file yet
+
+# Computed for every sample, in this order; each is a ${name} placeholder like a parameter.
+[derived]
+# Each arm faces the box.
+arm1_yaw_deg = "degrees(atan2(0 - arm1_y, 0 - arm1_x))"
+arm2_yaw_deg = "degrees(atan2(0 - arm2_y, 0 - arm2_x))"
+# Distance between the mounts, and from each mount to the box's footprint.
+mount_dist = "hypot(arm2_x - arm1_x, arm2_y - arm1_y)"
+arm1_box_gap = "hypot(max(abs(arm1_x) - box_l / 2, 0), max(abs(arm1_y) - box_w / 2, 0))"
+arm2_box_gap = "hypot(max(abs(arm2_x) - box_l / 2, 0), max(abs(arm2_y) - box_w / 2, 0))"
+# Box resting on the table top (z = 0.72 m); solid-cuboid inertia, which is the only inertia
+# the simulation builds for a box made from its scene body (its mass is spread uniformly).
+box_z = "0.72 + box_h / 2"
+box_ixx = "box_mass * (box_w**2 + box_h**2) / 12"
+box_iyy = "box_mass * (box_l**2 + box_h**2) / 12"
+box_izz = "box_mass * (box_l**2 + box_w**2) / 12"
+# Box mass over what the two bare arms carry together (2 x 4.0 kg Gen3 mid-range continuous
+# payload); above 1 the box exceeds it. Not a constraint: such samples are kept on purpose.
+payload_ratio = "box_mass / 8.0"
+
+# Every sample satisfies all of these.
+[constraints]
+mounts_apart = "mount_dist >= 2 * max(box_l, box_w)"    # twice the longer base edge
+# Gen3 base radius is 0.057 m: a base never stands in the box.
+arm1_clear_of_box = "arm1_box_gap >= 0.06"
+arm2_clear_of_box = "arm2_box_gap >= 0.06"
+
+[sampling]
+# Latin hypercube: where a sample breaks a constraint, the varied parameters of these variation
+# points are redrawn until it holds, so the others (box size, mass) keep their stratified values.
+# When none of them is varied, every varied parameter of that sample is redrawn.
+resample = ["arm1_mount", "arm2_mount"]

@@ -1,0 +1,9 @@
+# Total box mass, independent of its size. The two bare Gen3 arms together carry 8.0 kg
+# (2 x 4.0 kg mid-range continuous payload, Kinova spec sheet); high is set so that about 10 %
+# of a uniform draw exceeds that: (8.9 - 8.0) / (8.9 - 0.2) = 0.103.
+[[param]]
+name = "box_mass"
+unit = "kg"
+dist = "uniform"
+low = 0.2
+high = 8.9

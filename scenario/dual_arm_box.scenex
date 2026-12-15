@@ -1,0 +1,64 @@
+import "dual_arm_box.scene"
+import "dual_arm_box_table.scenex"
+
+ns dab_mjc = "https://secorolab.github.io/models/scenes/dual-arm-box-mjc/"
+
+scene inst (ns=dab_mjc) dual_arm_box_scene_mjc {
+    scene: <dual_arm_box_scene>
+
+    kgraph (ns=dab_mjc) dual_arm_box_graph {
+        anchor: <world_tree.world_body.world>
+        tree <world_tree>
+
+        // The simulation builds the box from this body: its cube shape is the box's one geom,
+        // drawn and touched, and its inertia is the box's mass. No MJCF file stands behind it.
+        body box {
+            frame box_origin {
+                pose box_in_world {
+                    wrt: <world_tree.world_body.world>
+                    xyz: (0.0, 0.0, ${box_z}) m
+                    orientation: euler { axes: xyz extrinsic angles: (0, 0, 0) unit: deg }
+                }
+            }
+            shape cube {
+                frame: <box_origin>
+                unit: m
+                scale: (${box_l}, ${box_w}, ${box_h})
+                color: #1A59FF
+                role: visual collision
+                friction { sliding: ${box_friction} torsional: 0.01 m rolling: 0.0001 m }
+            }
+            inertia {
+                frame: <box_origin>
+                mass: ${box_mass} kg
+                inertia-matrix: (
+                    (${box_ixx}, 0.0, 0.0),
+                    (0.0, ${box_iyy}, 0.0),
+                    (0.0, 0.0, ${box_izz})
+                ) kg*m^2
+            }
+        }
+    }
+
+    obj <ws_objects.table> {
+        model table-mjc as mjcf { sys path = 'src/mj_kdl_wrapper/assets/table.xml'
+            map body <world_tree.table> to "table"
+        }
+    }
+
+    obj <objects.box> { body <dual_arm_box_graph.box> }
+
+    agn <agents.arm1> {
+        model arm1-mjc as mjcf {
+            sys path = 'src/mj_kdl_wrapper/assets/kinova_gen3/gen3.xml'
+            map tree <kinova1> to "base_link"
+        }
+    }
+
+    agn <agents.arm2> {
+        model arm2-mjc as mjcf {
+            sys path = 'src/mj_kdl_wrapper/assets/kinova_gen3/gen3.xml'
+            map tree <kinova2> to "base_link"
+        }
+    }
+}

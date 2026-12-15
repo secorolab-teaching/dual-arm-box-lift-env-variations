@@ -1,0 +1,30 @@
+ns dab_env = "https://secorolab.github.io/models/environments/dual-arm-box/"
+ns dab_agn = "https://secorolab.github.io/models/agents/dual-arm-box/"
+ns dab_scene = "https://secorolab.github.io/models/scenes/dual-arm-box/"
+
+obj set (ns=dab_env) objects {
+    object box
+}
+
+obj set (ns=dab_env) ws_objects {
+    object table
+}
+
+ws set (ns=dab_env) workspaces {
+    workspace table_ws
+}
+
+agn set (ns=dab_agn) agents {
+    agent arm1,
+    agent arm2
+}
+
+comp (ns=dab_env) comp_table of ws <workspaces.table_ws> {
+    obj <ws_objects.table>
+}
+
+scene (ns=dab_scene) dual_arm_box_scene {
+    obj set <objects>
+    ws comp <comp_table>
+    agn set <agents>
+}

@@ -1,0 +1,3 @@
+# The one nominal scene: nothing varied.
+method = "nominal"
+vary = []

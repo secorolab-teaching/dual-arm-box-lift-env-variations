@@ -1,0 +1,5 @@
+# Each parameter swept alone over 5 evenly spaced values, the others at nominal.
+# Samples that break a constraint are dropped and reported.
+method = "oat"
+vary = ["arm1_mount", "arm2_mount", "box_size", "box_mass"]
+per_param = 5

@@ -1,0 +1,21 @@
+# Full edge lengths. Max is half the table's shorter side (1.2 m / 2).
+[[param]]
+name = "box_l"
+unit = "m"
+dist = "uniform"
+low = 0.07
+high = 0.60
+
+[[param]]
+name = "box_w"
+unit = "m"
+dist = "uniform"
+low = 0.07
+high = 0.60
+
+[[param]]
+name = "box_h"
+unit = "m"
+dist = "uniform"
+low = 0.07
+high = 0.60
