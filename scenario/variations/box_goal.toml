@@ -1,0 +1,23 @@
+# Where the box is to be carried: goal_shift sideways from its start, at 90 deg + goal_angle_dev
+# to the line from arm1 to arm2 (see goal_x, goal_y in scenario.toml), and turned goal_yaw_deg
+# about the vertical. Noise around 90 deg, 0.2 m and no turn.
+[[param]]
+name = "goal_angle_dev"
+unit = "deg"
+dist = "uniform"
+low = -20.0
+high = 20.0
+
+[[param]]
+name = "goal_shift"
+unit = "m"
+dist = "uniform"
+low = 0.15
+high = 0.25
+
+[[param]]
+name = "goal_yaw_deg"
+unit = "deg"
+dist = "uniform"
+low = -20.0
+high = 20.0

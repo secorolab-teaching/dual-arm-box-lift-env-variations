@@ -1,7 +1,157 @@
+// The dual-arm box-lift scene: the table with the two arms mounted on it (kinematic trees),
+// then the box and the models MuJoCo builds the scene from. Its placeholders are filled per sample.
+// Each chain ends at the bare bracelet's tool flange (pinch_site): the arms have no grippers.
 import "dual_arm_box.scene"
-import "dual_arm_box_table.scenex"
+import "scene_dsl:robots/kinova_gen3_7dof.ktree"
 
+ns dabt = "https://secorolab.github.io/models/dual-arm-box/table/"
 ns dab_mjc = "https://secorolab.github.io/models/scenes/dual-arm-box-mjc/"
+
+ktree inst (ns=dabt) kinova1 of <kinova_tree>
+ktree inst (ns=dabt) kinova2 of <kinova_tree>
+
+// A tree must declare a body of its own to be rooted at: here a massless mount under each base
+// (as in motion-spec-dsl model 08).
+ktree (ns=dabt) arm1_tree {
+    root: <arm1_mount.arm1_mount_origin>
+    tree <kinova1>
+
+    body arm1_mount {
+        frame arm1_mount_origin { }
+        inertia {
+            frame: <arm1_mount_origin>
+            mass: 0.0 kg
+            inertia-matrix: (
+                (0.0, 0.0, 0.0),
+                (0.0, 0.0, 0.0),
+                (0.0, 0.0, 0.0)
+            ) kg*m^2
+        }
+    }
+
+    joints {
+        fixed arm1_on_mount {
+            parent: <arm1_mount.arm1_mount_origin>
+            child: <kinova1.base_link.base_link_origin>
+        }
+        serial {
+            root: <kinova1.base_link.base_link_origin>
+            tip: <kinova1.bracelet_link.pinch_site>
+        }
+    }
+}
+
+ktree (ns=dabt) arm2_tree {
+    root: <arm2_mount.arm2_mount_origin>
+    tree <kinova2>
+
+    body arm2_mount {
+        frame arm2_mount_origin { }
+        inertia {
+            frame: <arm2_mount_origin>
+            mass: 0.0 kg
+            inertia-matrix: (
+                (0.0, 0.0, 0.0),
+                (0.0, 0.0, 0.0),
+                (0.0, 0.0, 0.0)
+            ) kg*m^2
+        }
+    }
+
+    joints {
+        fixed arm2_on_mount {
+            parent: <arm2_mount.arm2_mount_origin>
+            child: <kinova2.base_link.base_link_origin>
+        }
+        serial {
+            root: <kinova2.base_link.base_link_origin>
+            tip: <kinova2.bracelet_link.pinch_site>
+        }
+    }
+}
+
+ktree (ns=dabt) world_tree {
+    root: <world_body.world>
+    tree <arm1_tree>
+    tree <arm2_tree>
+
+    body world_body {
+        frame world { }
+    }
+
+    body table {
+        frame table_top {
+            pose table_top_in_world {
+                wrt: <world_body.world>
+                xyz: (0.0, 0.0, 0.72) m
+                orientation: euler { axes: xyz extrinsic angles: (0, 0, 0) unit: deg }
+            }
+        }
+        frame kinova1_mount {
+            pose arm1_on_table {
+                wrt: <table.table_top>
+                xyz: (${arm1_x}, ${arm1_y}, 0.0) m
+                orientation: euler { axes: xyz extrinsic angles: (0, 0, ${arm1_yaw_deg}) unit: deg }
+            }
+        }
+        frame kinova2_mount {
+            pose arm2_on_table {
+                wrt: <table.table_top>
+                xyz: (${arm2_x}, ${arm2_y}, 0.0) m
+                orientation: euler { axes: xyz extrinsic angles: (0, 0, ${arm2_yaw_deg}) unit: deg }
+            }
+        }
+        // Where the box's centre (box_origin) is to be carried, turned about the vertical.
+        frame box_goal {
+            pose box_goal_in_table_top {
+                wrt: <table.table_top>
+                xyz: (${goal_x}, ${goal_y}, ${goal_z}) m
+                orientation: euler { axes: xyz extrinsic angles: (0, 0, ${goal_yaw_deg}) unit: deg }
+            }
+        }
+        frame side_cam_mount {
+            pose side_cam_mount_in_table_top {
+                wrt: <table.table_top>
+                xyz: (0.0, -1.45, 0.45) m
+                orientation: euler { axes: xyz extrinsic angles: (80.14, 0.0, 0.0) unit: deg }
+            }
+        }
+        // table.xml states no <inertial>: MuJoCo derives these from the top and leg geoms.
+        frame table_com {
+            pose table_com_in_table_top {
+                wrt: <table.table_top>
+                xyz: (0.0, 0.0, -0.05100416904566816) m
+                orientation: quat {
+                    xyzw: (0.7071067811865489, 0.0, 0.7071067811865489, 0.0)
+                }
+            }
+        }
+        inertia {
+            frame: <table_com>
+            mass: 84.26442414492935 kg
+            inertia-matrix: (
+                (32.454207471081375, 0.0, 0.0),
+                (0.0, 21.92592723136972, 0.0),
+                (0.0, 0.0, 12.75746156052865)
+            ) kg*m^2
+        }
+    }
+
+    joints {
+        fixed table_on_world {
+            parent: <world_body.world>
+            child: <table.table_top>
+        }
+        fixed arm1_on_table {
+            parent: <table.kinova1_mount>
+            child: <arm1_tree.arm1_mount.arm1_mount_origin>
+        }
+        fixed arm2_on_table {
+            parent: <table.kinova2_mount>
+            child: <arm2_tree.arm2_mount.arm2_mount_origin>
+        }
+    }
+}
 
 scene inst (ns=dab_mjc) dual_arm_box_scene_mjc {
     scene: <dual_arm_box_scene>

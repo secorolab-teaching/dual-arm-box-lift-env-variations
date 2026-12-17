@@ -1,9 +1,10 @@
 # Two Kinova Gen3 arms (no grippers) on a table, one free box at the table centre.
 # Every value below is a ${name} placeholder in the templated files.
 
-# Files filled in per sample, and files copied unchanged into every instance.
-templated = ["dual_arm_box.scenex", "dual_arm_box_table.scenex"]
-copied = ["dual_arm_box.scene", "robot.toml"]
+# Files filled in per sample, and files every instance only links to (a symlink back to the one
+# copy here). robot.toml is the same for every sample too; the robmot names it here directly.
+templated = ["dual_arm_box.scenex"]
+linked = ["dual_arm_box.scene"]
 
 # The value each variation point takes when it is not varied.
 # Mounts are in the table-top frame (origin at the table centre, table 1.6 m x 1.2 m).
@@ -18,6 +19,10 @@ box_w = 0.20
 box_h = 0.20
 box_mass = 0.5      # kg, independent of size
 box_friction = 0.8  # sliding friction coefficient of the box's surface; no variation file yet
+goal_angle_dev = 0.0  # deg, added to the 90 deg between the arm line and the goal direction
+goal_shift = 0.2      # m, how far sideways the box is carried
+goal_yaw_deg = 0.0    # deg, how far the box is turned about the vertical at its goal
+goal_z = 0.5          # m, the box centre's goal height above the table top; no variation file
 
 # Computed for every sample, in this order; each is a ${name} placeholder like a parameter.
 [derived]
@@ -37,6 +42,21 @@ box_izz = "box_mass * (box_l**2 + box_w**2) / 12"
 # Box mass over what the two bare arms carry together (2 x 4.0 kg Gen3 mid-range continuous
 # payload); above 1 the box exceeds it. Not a constraint: such samples are kept on purpose.
 payload_ratio = "box_mass / 8.0"
+# Box goal, in the table-top frame: the centre goal_z up and goal_shift sideways, at
+# 90 deg + goal_angle_dev to the line from arm1 to arm2. Of the two sides, the one the mounts'
+# midpoint is on (counter-clockwise on a tie), so the goal is never harder to reach than the start.
+goal_side = "1 if (arm1_y - arm2_y) * (arm1_x + arm2_x) + (arm2_x - arm1_x) * (arm1_y + arm2_y) >= 0 else -1"
+goal_dir_deg = "degrees(atan2(arm2_y - arm1_y, arm2_x - arm1_x)) + goal_side * 90 + goal_angle_dev"
+goal_x = "round(goal_shift * cos(radians(goal_dir_deg)), 6)"
+goal_y = "round(goal_shift * sin(radians(goal_dir_deg)), 6)"
+# From each mount to the box's footprint at the goal, turned goal_yaw_deg: the mount in the
+# goal box's own axes (u along box_l, v along box_w), then as for the start.
+arm1_goal_u = "cos(radians(goal_yaw_deg)) * (arm1_x - goal_x) + sin(radians(goal_yaw_deg)) * (arm1_y - goal_y)"
+arm1_goal_v = "cos(radians(goal_yaw_deg)) * (arm1_y - goal_y) - sin(radians(goal_yaw_deg)) * (arm1_x - goal_x)"
+arm2_goal_u = "cos(radians(goal_yaw_deg)) * (arm2_x - goal_x) + sin(radians(goal_yaw_deg)) * (arm2_y - goal_y)"
+arm2_goal_v = "cos(radians(goal_yaw_deg)) * (arm2_y - goal_y) - sin(radians(goal_yaw_deg)) * (arm2_x - goal_x)"
+arm1_goal_gap = "hypot(max(abs(arm1_goal_u) - box_l / 2, 0), max(abs(arm1_goal_v) - box_w / 2, 0))"
+arm2_goal_gap = "hypot(max(abs(arm2_goal_u) - box_l / 2, 0), max(abs(arm2_goal_v) - box_w / 2, 0))"
 
 # Every sample satisfies all of these.
 [constraints]
@@ -44,6 +64,9 @@ mounts_apart = "mount_dist >= 2 * max(box_l, box_w)"    # twice the longer base 
 # Gen3 base radius is 0.057 m: a base never stands in the box.
 arm1_clear_of_box = "arm1_box_gap >= 0.06"
 arm2_clear_of_box = "arm2_box_gap >= 0.06"
+# Nor does the box at its goal hang over a base.
+arm1_clear_of_goal = "arm1_goal_gap >= 0.06"
+arm2_clear_of_goal = "arm2_goal_gap >= 0.06"
 
 [sampling]
 # Latin hypercube: where a sample breaks a constraint, the varied parameters of these variation

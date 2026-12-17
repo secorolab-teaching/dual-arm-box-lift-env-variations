@@ -38,7 +38,7 @@ MAX_REDRAWS = 100_000
 EXPR_NAMES = {
     "__builtins__": {}, "abs": abs, "max": max, "min": min, "pi": math.pi,
     "sqrt": math.sqrt, "hypot": math.hypot, "sin": math.sin, "cos": math.cos,
-    "atan2": math.atan2, "degrees": math.degrees, "radians": math.radians,
+    "atan2": math.atan2, "degrees": math.degrees, "radians": math.radians, "round": round,
 }
 
 

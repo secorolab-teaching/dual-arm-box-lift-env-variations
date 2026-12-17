@@ -1,0 +1,2 @@
+id,arm1_x,arm1_y,arm2_x,arm2_y,box_l,box_w,box_h,box_mass,box_friction,goal_angle_dev,goal_shift,goal_yaw_deg,goal_z,arm1_yaw_deg,arm2_yaw_deg,mount_dist,arm1_box_gap,arm2_box_gap,box_z,box_ixx,box_iyy,box_izz,payload_ratio,goal_side,goal_dir_deg,goal_x,goal_y,arm1_goal_u,arm1_goal_v,arm2_goal_u,arm2_goal_v,arm1_goal_gap,arm2_goal_gap
+inst_0000,-0.7,0,0.7,0,0.3,0.2,0.2,0.5,0.8,0,0.2,0,0.5,0,180,1.4,0.55,0.55,0.82,0.00333333,0.00541667,0.00541667,0.0625,1,90,0,0.2,-0.7,-0.2,0.7,-0.2,0.559017,0.559017

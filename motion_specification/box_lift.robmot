@@ -1,0 +1,131 @@
+// Template: both Gen3 arms hold the pose they start in, under gravity, in torque control.
+// Start your box lift from here: add states to box_lift.fsm, and a guarded motion and a
+// constraint handler per state below.
+//
+// scene/ is a link to the sampled instance this runs on (not in git); point it at another with
+//   ln -sfn ../build/<name>/inst_XXXX motion_specification/scene
+import "box_lift.fsm"
+import "scene/dual_arm_box.scenex"
+ns app = "https://secorolab.github.io/models/dual-arm-box-lift/"
+ns fsm = "https://secorolab.github.io/models/dual-arm-box-lift/fsm/"
+
+exec-context (ns=app) box-lift-exec {
+    runs-scene: <dual_arm_box_scene_mjc>
+    platform:   simulation { name: "MuJoCo" }
+    config:     "../scenario/robot.toml"
+    timestep:   1.0 ms
+}
+
+context (ns=app) shared {
+    world {
+        pose pose-ee1-base {
+            of:         <kinova1.bracelet_link.pinch_site>,
+            wrt:        <kinova1.base_link.base_link_origin>,
+            as-seen-by: <kinova1.base_link.base_link_origin>
+        },
+        pose pose-elbow1-base {
+            of:         <kinova1.forearm_link.forearm_link_origin>,
+            wrt:        <kinova1.base_link.base_link_origin>,
+            as-seen-by: <kinova1.base_link.base_link_origin>
+        },
+        pose pose-ee2-base {
+            of:         <kinova2.bracelet_link.pinch_site>,
+            wrt:        <kinova2.base_link.base_link_origin>,
+            as-seen-by: <kinova2.base_link.base_link_origin>
+        },
+        pose pose-elbow2-base {
+            of:         <kinova2.forearm_link.forearm_link_origin>,
+            wrt:        <kinova2.base_link.base_link_origin>,
+            as-seen-by: <kinova2.base_link.base_link_origin>
+        },
+        // Where the box is, and where it is to be carried (box_goal, set per scene). motion-spec
+        // computes a pose only relative to an arm's base, not to the world or the table.
+        pose pose-box-base1 {
+            of:         <dual_arm_box_graph.box.box_origin>,
+            wrt:        <kinova1.base_link.base_link_origin>,
+            as-seen-by: <kinova1.base_link.base_link_origin>
+        },
+        pose pose-goal-base1 {
+            of:         <world_tree.table.box_goal>,
+            wrt:        <kinova1.base_link.base_link_origin>,
+            as-seen-by: <kinova1.base_link.base_link_origin>
+        }
+    },
+    spec {
+        length hold-band     = 0.002 m,
+        angle hold-band-rot  = 0.01 rad,
+        // Gen3 large-actuator peak torque.
+        torque arm-torque-limit = 39.0 Nm
+    }
+}
+
+tolerances {
+    position:    0.002 m,
+    orientation: 0.01 rad
+}
+
+guarded-motion (ns=app) hold {
+    description: "Hold both tool frames at the poses the arms start in"
+
+    context {
+        spec {
+            pose start1-pose  = snapshot of <shared.world.pose-ee1-base> on event <fsm.E_HOLD_ENTERED>,
+            pose start2-pose  = snapshot of <shared.world.pose-ee2-base> on event <fsm.E_HOLD_ENTERED>,
+            // Six constraints leave the 7th joint free, so each elbow is held too or it sinks.
+            length elbow1-z   = snapshot of <shared.world.pose-elbow1-base>.position.z on event <fsm.E_HOLD_ENTERED>,
+            length elbow2-z   = snapshot of <shared.world.pose-elbow2-base>.position.z on event <fsm.E_HOLD_ENTERED>
+        }
+    }
+
+    when {}
+
+    while {
+        hold1-position:    keeping <shared.world.pose-ee1-base>.position    equal to <spec.start1-pose>.position    within <shared.spec.hold-band>,
+        hold1-orientation: keeping <shared.world.pose-ee1-base>.orientation equal to <spec.start1-pose>.orientation within <shared.spec.hold-band-rot>,
+        hold1-elbow-z:     keeping <shared.world.pose-elbow1-base>.position.z equal to <spec.elbow1-z>,
+        hold2-position:    keeping <shared.world.pose-ee2-base>.position    equal to <spec.start2-pose>.position    within <shared.spec.hold-band>,
+        hold2-orientation: keeping <shared.world.pose-ee2-base>.orientation equal to <spec.start2-pose>.orientation within <shared.spec.hold-band-rot>,
+        hold2-elbow-z:     keeping <shared.world.pose-elbow2-base>.position.z equal to <spec.elbow2-z>
+    }
+
+    until all {
+        arm1-held: <shared.world.pose-ee1-base>.position equal to <spec.start1-pose>.position within <shared.spec.hold-band>,
+        arm2-held: <shared.world.pose-ee2-base>.position equal to <spec.start2-pose>.position within <shared.spec.hold-band>
+    }
+}
+
+constraint-handler (ns=app) handler-hold {
+    handles: <hold>
+    runs-in: <fsm.S_HOLD>
+    monitors {
+        mon-held: monitor <hold.until> {
+            satisfied for 5.0 s { trigger: event <fsm.E_HELD> }
+        }
+    }
+    controllers {
+        pid ctrl-hold1-position    { constraint: <hold.hold1-position>,    Kp: 200, Ki: 100, Kd: 40, decay: 0 } via <arm1-solver>,
+        pid ctrl-hold1-orientation { constraint: <hold.hold1-orientation>, Kp: 120, Ki: 50,  Kd: 80, decay: 0 } via <arm1-solver>,
+        impedance ctrl-hold1-elbow-z { constraint: <hold.hold1-elbow-z>, Ki: 200, stiffness: 2500, damping: 80 }
+            apply at <kinova1.forearm_link> via <arm1-solver>,
+        pid ctrl-hold2-position    { constraint: <hold.hold2-position>,    Kp: 200, Ki: 100, Kd: 40, decay: 0 } via <arm2-solver>,
+        pid ctrl-hold2-orientation { constraint: <hold.hold2-orientation>, Kp: 120, Ki: 50,  Kd: 80, decay: 0 } via <arm2-solver>,
+        impedance ctrl-hold2-elbow-z { constraint: <hold.hold2-elbow-z>, Ki: 200, stiffness: 2500, damping: 80 }
+            apply at <kinova2.forearm_link> via <arm2-solver>
+    }
+    // Each base stands upright on the table (turned about z only), so gravity is -z in it, and
+    // ACHD takes the root acceleration, its opposite.
+    solvers {
+        arm1-solver: serial-chain {
+            agent:     <agents.arm1>,
+            algorithm: achd,
+            limits {   torque: saturation { max: <shared.spec.arm-torque-limit> } },
+            gravity:   (0.0, 0.0, 9.81) m/s^2
+        },
+        arm2-solver: serial-chain {
+            agent:     <agents.arm2>,
+            algorithm: achd,
+            limits {   torque: saturation { max: <shared.spec.arm-torque-limit> } },
+            gravity:   (0.0, 0.0, 9.81) m/s^2
+        }
+    }
+}

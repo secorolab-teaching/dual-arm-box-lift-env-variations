@@ -7,6 +7,7 @@ instances of a sample set without drawing new samples:
     python tools/instantiate.py <name>
 """
 import csv
+import os
 import shutil
 import sys
 import tomllib
@@ -37,8 +38,10 @@ def instantiate(name: str) -> int:
                 except KeyError as missing:
                     sys.exit(f"error: {file} uses ${{{missing.args[0]}}}, which no column gives")
                 (inst / file).write_text(text)
-            for file in scn["copied"]:
-                shutil.copy(SCENARIO / file, inst / file)
+            # A link, not a copy: an import through it resolves the same whether the instance is
+            # opened here or through motion_specification/scene.
+            for file in scn.get("linked", []):
+                (inst / file).symlink_to(os.path.relpath(SCENARIO / file, inst))
             count += 1
     return count
 

@@ -1,34 +1,116 @@
 # dual-arm-box-lift-env-variations
 
-Sampled variations of a dual-arm box-lift scene: two Kinova Gen3 arms (no grippers) on a table,
-with one free box at the table centre. You choose which variation points to vary and how many
-samples to draw. Each sample becomes a complete scene that `motion-spec` can open.
+The scenario involves two Kinova Gen3 arms without grippers mounted on a table to lift a box. `tools/sample.py` draws variations of
+this scene, which includes where the arms are mounted, the box's size and mass. This is used to investigate whether a single set of motion specifications could work for all these variations.
 
 ## Setup
 
-- **Sampling** needs Python 3.11 or newer with `numpy` and `scipy` (`pip install -r requirements.txt`).
-- **Viewing** a scene needs a motion-spec workspace, and this repo must sit inside it (anywhere
-  under its `src/`). The scenes name their robot and table models workspace-relative
-  (`src/mj_kdl_wrapper/assets/...`), and motion-spec finds them by searching upwards from the
-  scene file. Source the workspace before you start:
+1. Set up a motion-spec workspace `ws` by following the
+   [motion-spec setup guide](https://secoro.uni-bremen.de/motion-spec/setup.html).
 
-  ```zsh
-  source <workspace>/setup-motion-spec.zsh   # also activates the workspace's .venv
-  ```
+2. Clone this repo into the workspace's `src/` and install its two Python packages. It must sit
+   inside the workspace: the scenes load the arm and table models from `ws/src/mj_kdl_wrapper/`.
 
-Run every command below from this repo's root.
+   ```zsh
+   git clone https://github.com/secorolab-teaching/dual-arm-box-lift-env-variations.git ws/src/dual-arm-box-lift-env-variations
+   pip install -r ws/src/dual-arm-box-lift-env-variations/requirements.txt
+   ```
 
-## Quick start
+3. In every new shell, source the workspace and go to this repo. Run any of the following commands from here.
+
+   ```zsh
+   source ws/setup-motion-spec.zsh          # or .bash
+   cd ws/src/dual-arm-box-lift-env-variations
+   ```
+
+## 1. Draw samples
 
 ```zsh
-python tools/sample.py --list                          # what can vary
-python tools/sample.py --vary box_mass box_size --n 20 # 20 samples -> build/lhs_n20_s7_box_mass-box_size/
-cd build/lhs_n20_s7_box_mass-box_size/inst_0003
-motion-spec view dual_arm_box.scenex --config robot.toml              # opens the MuJoCo viewer
-motion-spec view dual_arm_box.scenex --config robot.toml --headless   # only composes and describes it
+python tools/sample.py --list                                    # to view what can vary, and the saved suites
+python tools/sample.py --vary all --n 100 --name lhs_100         # 100 samples, everything varied
+python tools/sample.py --vary all --method oat --name oat_all    # each parameter one at a time
+python tools/sample.py --suite nominal                           # the one nominal scene
 ```
 
+Each sample becomes a scene folder `build/<name>/inst_XXXX/`, and `build/<name>/samples.csv` lists
+every sample's values, one row per instance. A scene folder holds one file of its own,
+`dual_arm_box.scenex`: where the two arms are mounted on the table, the box (size, mass, inertia,
+friction), and the MuJoCo models of the arms and the table.
+
+Two files are the same for every scene, so they exist only in `scenario/`:
+`dual_arm_box.scene` (what the scene contains: the box, the table and the agents `arm1` and
+`arm2`), which each scene folder only links to, and `robot.toml` (the joint configuration each
+arm starts in).
+
+The nominal scene is already drawn in `build/nominal/`.
+
+Three ways to sample:
+
+| Method | What it does | Use it to |
+|---|---|---|
+| `lhs` (default) | Latin hypercube sampling: `--n` samples, all chosen parameters varied at once and spread evenly over their ranges. | test across the whole family |
+| `oat` | One at a time: each parameter swept alone over `--per-param` values (default 5), the rest nominal. | find which parameter breaks your controller, and at what value |
+| `nominal` | The one scene with nothing varied. | develop |
+
+- `--vary` takes variation points (`box_size`), single parameters (`box_l`) or `all`.
+- `--n` sets the number of samples for `lhs`, and `--per-param` the values per parameter for
+  `oat`, e.g. `--method oat --per-param 3`.
+- `--seed` (default 7): the same options and seed always give the same samples.
+- `--save` saves the options as a suite in `scenario/suites/<name>.toml`. `--suite <name>` redraws
+  exactly the same samples. The repo comes with the suites `lhs_50`, `one_at_a_time` and `nominal`.
+- A suite file takes the same options as keys (`method`, `vary`, `n`, `seed`, `per_param`), so you
+  can also write or edit one by hand:
+
+  ```toml
+  method = "oat"
+  vary = ["box_size", "box_mass"]
+  per_param = 3
+  ```
+
+## 2. Run your motion specification
+
+Write your motion specification in `motion_specification/box_lift.robmot` and `box_lift.fsm`.
+The template there holds both arms still.
+
+The task is to carry the box to the frame `<world_tree.table.box_goal>`, which every scene sets
+(see [The goal](#the-goal)). The template already declares where the box is (`pose-box-base1`) and
+where it should go (`pose-goal-base1`), both relative to arm1's base: motion-spec computes poses
+only relative to an arm's base, not to the world or the table.
+
+Run it with `tools/run.py`, giving a sample set and, optionally, scene numbers:
+
+```zsh
+python tools/run.py nominal                       # the nominal scene
+python tools/run.py lhs_100 0042                  # one scene of build/lhs_100/
+python tools/run.py lhs_100 0003 0042 0077        # several scenes
+python tools/run.py lhs_100 --headless --quiet    # all scenes, headless, one line each
+python tools/run.py lhs_100 0042 --view           # only look at the scene, run nothing
+```
+
+- **With the viewer (default):** the MuJoCo window opens. A run ends when the FSM reaches its end
+  state or when you close the window.
+- **Headless:** `--headless` runs without the window. Each run stops after `--steps` steps
+  (default 20000, i.e. 20 s of simulated time), even if the FSM never reaches its end state.
+- **Results:** at the end, `run.py` prints each scene's last FSM state and how many reached the end
+  state. Each run's logs are saved under `ws/generations/<sample set>_inst_XXXX/`.
+- **Other `motion-spec run` options** go after `--`, e.g. `python tools/run.py nominal -- --rtf 1`.
+
+Each scene takes about 12 s to generate and build, plus its simulation time.
+
+How it works:
+
+- **Scene link:** the robmot imports its scene as `scene/dual_arm_box.scenex`, and
+  `motion_specification/scene` is a link to one scene folder. `run.py` points the link at each
+  scene in turn, and back afterwards. The link points at the nominal scene, so
+  `motion-spec run motion_specification/box_lift.robmot` runs that one.
+- **Refill first:** before running, `run.py` refills the sample set's scenes from the template
+  `scenario/dual_arm_box.scenex`, keeping their sampled values. An edit to the template so
+  reaches every scene.
+
 ## Variation points
+
+Positions are in the table-top frame: origin at the table centre, table 1.6 m × 1.2 m. The box
+always stands at the centre.
 
 | Variation point | Parameters | Range (uniform) | Nominal |
 |---|---|---|---|
@@ -36,107 +118,48 @@ motion-spec view dual_arm_box.scenex --config robot.toml --headless   # only com
 | `arm2_mount` | `arm2_x`, `arm2_y` | same | (0.7, 0) |
 | `box_size` | `box_l`, `box_w`, `box_h` (full edge lengths) | 0.07 to 0.6 m each | 0.3 × 0.2 × 0.2 m |
 | `box_mass` | `box_mass` | 0.2 to 8.9 kg | 0.5 kg |
+| `box_goal` | `goal_angle_dev`, `goal_shift`, `goal_yaw_deg` | −20 to 20°, 0.15 to 0.25 m, −20 to 20° | 0°, 0.2 m, 0° |
 
-- **Frame:** mounts are given in the table-top frame, with its origin at the table centre (the
-  table is 1.6 m × 1.2 m).
-- **Not varied:** anything you do not vary stays at its nominal value. `box_friction` (0.8) has
-  no variation file, so it always stays nominal.
-- **Mass range:** the two arms together carry 8 kg (2 × 4.0 kg, the Gen3's continuous payload at
-  mid-range). About 10 % of uniform draws are heavier than that, on purpose. The `payload_ratio`
-  column in `samples.csv` is above 1 for those samples.
+- **Computed, not drawn:** each arm is turned to face the box. The box rests on the table, and
+  its inertia is that of a uniform solid. The goal position follows from the mounts (below).
+- **Constraints:** the two mounts are at least twice the box's longer base edge apart, and
+  each mount is at least 6 cm from the box, both where it starts and at its goal.
+- **On purpose:** about 10 % of masses exceed the 8 kg the two arms can carry together (column
+  `payload_ratio` > 1).
+- **Start pose:** both arms start folded upright above their bases (`scenario/robot.toml`).
 
-Computed for each sample rather than drawn:
+### The goal
 
-- **Arm yaw:** each arm is turned to face the box (`arm1_yaw_deg`, `arm2_yaw_deg`).
-- **Box height:** the box rests on the table (`box_z`).
-- **Box inertia:** the box is a solid of even density, because that is the only kind the
-  simulation builds.
+The box is to be carried to the frame `box_goal`: its centre (`box_origin`) there, and its axes
+along the frame's axes.
 
-Every sample also meets these constraints:
+- **Height:** the box's centre ends 0.5 m above the table top (`goal_z`, the same in every scene).
+- **Turn:** the box ends turned `goal_yaw_deg` (0° nominal) about the vertical, from how it starts.
+- **Sideways:** `goal_shift` (0.2 m nominal) from where the box starts, at 90° + `goal_angle_dev` to
+  the line from arm1 to arm2.
+- **Side:** of the two sides of that line, the one the midpoint between the mounts is on, so the
+  goal is never harder to reach than the start. When the midpoint lies on the line, as in the
+  nominal scene, it's the side 90° counter-clockwise from arm1→arm2: the nominal goal is
+  (0, 0.2, 0.5), not turned.
 
-- **Mounts apart:** the two mounts are at least twice the box's longer base edge apart.
-- **Clear of the box:** each arm's base stands at least 6 cm from the box.
+`goal_x` and `goal_y` are in `samples.csv`.
 
-## Choosing what to vary and how many samples
+## Changing the scenario
 
-```zsh
-python tools/sample.py --vary <point or parameter>... --n <samples> [options]
-```
+Everything lives in `scenario/`. `scenario/dual_arm_box.scenex` is a template: every `${name}` in
+it is filled in from `samples.csv`, so open the scenes in `build/`, not the template.
 
-| Option | Meaning |
-|---|---|
-| `--vary` | Variation points (`box_size`), single parameters (`box_l`), or `all`. The order does not matter. |
-| `--n` | Number of samples (method `lhs`). |
-| `--method` | `lhs` (default), `oat` or `nominal`; see below. |
-| `--per-param` | Values per parameter for `oat` (default 5). |
-| `--seed` | Random seed for `lhs` (default 7). The same options and seed always give the same samples. |
-| `--name` | Output folder `build/<name>/`. By default the name is built from the options. |
-| `--save` | Also save the run as `scenario/suites/<name>.toml`, to rerun it with `--suite <name>`. |
-| `--suite` | Rerun a saved suite instead of giving options: `lhs_50`, `one_at_a_time`, `nominal`. |
-| `--no-instances` | Write only `samples.csv`. |
-
-The methods:
-
-- **`lhs`, Latin hypercube:** draws `--n` samples that vary every chosen parameter at once,
-  spread evenly over their ranges. Use it to see how a controller copes across the whole family,
-  including combinations such as a large box with far-away arms. If a sample breaks a
-  constraint, its arm mounts are redrawn until it holds (if no mount is varied, all of its
-  varied parameters are), so box sizes and masses keep their even spread.
-- **`oat`, one at a time:** sweeps each chosen parameter alone over `--per-param` evenly spaced
-  values, from its low end to its high end, with everything else nominal. It produces
-  `per-param × parameters` samples, minus any that break a constraint and any that repeat an
-  earlier scene (both are dropped and reported). Use it to find which single parameter breaks
-  a controller, and at what value.
-- **`nominal`:** the one nominal scene.
-
-Examples:
-
-```zsh
-python tools/sample.py --vary box_mass --n 10                       # only the mass varies
-python tools/sample.py --vary arm1_mount arm2_mount --n 30 --seed 3 # only where the arms stand
-python tools/sample.py --vary all --method oat --per-param 3        # 3-point sweep of each parameter
-python tools/sample.py --vary box_l box_mass --n 25 --name my_run --save
-python tools/sample.py --suite my_run                                # the same 25 samples again
-```
-
-## Output
-
-```
-build/<name>/
-  samples.csv      one row per instance: its id, every parameter and every derived value
-  suite.toml       exactly what was run; copy it into scenario/suites/ to keep it
-  inst_0000/       a complete scene: dual_arm_box.scenex (open this), its imports, robot.toml
-  inst_0001/ ...
-```
-
-- **Rerunning** with the same name replaces `build/<name>/`.
-- **Picking an instance:** look through `samples.csv` and open the one you want. For example,
-  this lists the five heaviest boxes (`box_mass` is column 9):
-
-  ```zsh
-  column -s, -t build/<name>/samples.csv | less -S
-  sort -t, -k9 -gr build/<name>/samples.csv | head -5
-  ```
-
-- **Start pose:** both arms start folded upright above their bases (`robot.toml`), so no sampled
-  mount or box starts in collision.
-
-## Changing the scene
-
-- **Templates:** `scenario/*.scenex` are templates, so don't open them directly. Every `${name}`
-  in them is filled from a column of `samples.csv`.
-- **After editing `scenario/`:** refill the instances of an existing sample set with
-  `python tools/instantiate.py <name>`, or sample again.
-- **Changing a range:** edit `low` and `high` in `scenario/variations/<point>.toml`.
-- **Adding a variation point:**
-  1. Add a file to `scenario/variations/` with one `[[param]]` per parameter (`name`, `unit`,
-     `dist = "uniform"`, `low`, `high`).
-  2. Give each parameter a value in `[nominal]` in `scenario/scenario.toml`.
-  3. Use it as `${name}` in a template.
-
-  For example, adding `box_friction.toml` would make the friction vary.
-- **Derived values and constraints:** these are Python expressions in `scenario/scenario.toml`,
-  under `[derived]` and `[constraints]`.
+- **A range:** edit `low`/`high` in `scenario/variations/<point>.toml`.
+- **A new variation point:** add a file to `scenario/variations/`, give its parameters a value under
+  `[nominal]` in `scenario/scenario.toml`, and use them as `${name}` in the template.
+- **Computed values and constraints:** Python expressions under `[derived]` and `[constraints]`
+  in `scenario/scenario.toml`.
+- **After editing:**
+  - **The template:** nothing to do; `run.py` refills the scenes. To refill without running, use
+    `python tools/instantiate.py <name>`.
+  - **Anything in `scenario.toml` or `variations/`:** the sampled values change, so draw again,
+    including `python tools/sample.py --suite nominal`.
+  - **Committing:** commit `build/nominal/` together with your change, since the repo ships it.
 
 ## License
 

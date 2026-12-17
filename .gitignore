@@ -1,3 +1,4 @@
-build/
+build/*
+!build/nominal/
 __pycache__/
 MUJOCO_LOG.TXT

@@ -1,8 +1,11 @@
-// common/scenes/dual_arm_table.scenex with the two mounts as placeholders and no end effectors:
-// each chain ends at the bare bracelet's tool flange (pinch_site).
+// The dual-arm box-lift scene: the table with the two arms mounted on it (kinematic trees),
+// then the box and the models MuJoCo builds the scene from. Its placeholders are filled per sample.
+// Each chain ends at the bare bracelet's tool flange (pinch_site): the arms have no grippers.
+import "dual_arm_box.scene"
 import "scene_dsl:robots/kinova_gen3_7dof.ktree"
 
 ns dabt = "https://secorolab.github.io/models/dual-arm-box/table/"
+ns dab_mjc = "https://secorolab.github.io/models/scenes/dual-arm-box-mjc/"
 
 ktree inst (ns=dabt) kinova1 of <kinova_tree>
 ktree inst (ns=dabt) kinova2 of <kinova_tree>
@@ -87,15 +90,23 @@ ktree (ns=dabt) world_tree {
         frame kinova1_mount {
             pose arm1_on_table {
                 wrt: <table.table_top>
-                xyz: (${arm1_x}, ${arm1_y}, 0.0) m
-                orientation: euler { axes: xyz extrinsic angles: (0, 0, ${arm1_yaw_deg}) unit: deg }
+                xyz: (-0.7, 0, 0.0) m
+                orientation: euler { axes: xyz extrinsic angles: (0, 0, 0) unit: deg }
             }
         }
         frame kinova2_mount {
             pose arm2_on_table {
                 wrt: <table.table_top>
-                xyz: (${arm2_x}, ${arm2_y}, 0.0) m
-                orientation: euler { axes: xyz extrinsic angles: (0, 0, ${arm2_yaw_deg}) unit: deg }
+                xyz: (0.7, 0, 0.0) m
+                orientation: euler { axes: xyz extrinsic angles: (0, 0, 180) unit: deg }
+            }
+        }
+        // Where the box's centre (box_origin) is to be carried, turned about the vertical.
+        frame box_goal {
+            pose box_goal_in_table_top {
+                wrt: <table.table_top>
+                xyz: (0, 0.2, 0.5) m
+                orientation: euler { axes: xyz extrinsic angles: (0, 0, 0) unit: deg }
             }
         }
         frame side_cam_mount {
@@ -138,6 +149,66 @@ ktree (ns=dabt) world_tree {
         fixed arm2_on_table {
             parent: <table.kinova2_mount>
             child: <arm2_tree.arm2_mount.arm2_mount_origin>
+        }
+    }
+}
+
+scene inst (ns=dab_mjc) dual_arm_box_scene_mjc {
+    scene: <dual_arm_box_scene>
+
+    kgraph (ns=dab_mjc) dual_arm_box_graph {
+        anchor: <world_tree.world_body.world>
+        tree <world_tree>
+
+        // The simulation builds the box from this body: its cube shape is the box's one geom,
+        // drawn and touched, and its inertia is the box's mass. No MJCF file stands behind it.
+        body box {
+            frame box_origin {
+                pose box_in_world {
+                    wrt: <world_tree.world_body.world>
+                    xyz: (0.0, 0.0, 0.82) m
+                    orientation: euler { axes: xyz extrinsic angles: (0, 0, 0) unit: deg }
+                }
+            }
+            shape cube {
+                frame: <box_origin>
+                unit: m
+                scale: (0.3, 0.2, 0.2)
+                color: #1A59FF
+                role: visual collision
+                friction { sliding: 0.8 torsional: 0.01 m rolling: 0.0001 m }
+            }
+            inertia {
+                frame: <box_origin>
+                mass: 0.5 kg
+                inertia-matrix: (
+                    (0.00333333, 0.0, 0.0),
+                    (0.0, 0.00541667, 0.0),
+                    (0.0, 0.0, 0.00541667)
+                ) kg*m^2
+            }
+        }
+    }
+
+    obj <ws_objects.table> {
+        model table-mjc as mjcf { sys path = 'src/mj_kdl_wrapper/assets/table.xml'
+            map body <world_tree.table> to "table"
+        }
+    }
+
+    obj <objects.box> { body <dual_arm_box_graph.box> }
+
+    agn <agents.arm1> {
+        model arm1-mjc as mjcf {
+            sys path = 'src/mj_kdl_wrapper/assets/kinova_gen3/gen3.xml'
+            map tree <kinova1> to "base_link"
+        }
+    }
+
+    agn <agents.arm2> {
+        model arm2-mjc as mjcf {
+            sys path = 'src/mj_kdl_wrapper/assets/kinova_gen3/gen3.xml'
+            map tree <kinova2> to "base_link"
         }
     }
 }

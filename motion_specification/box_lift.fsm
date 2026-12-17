@@ -1,0 +1,39 @@
+ns fsm = "https://secorolab.github.io/models/dual-arm-box-lift/fsm/"
+
+evt loop (ns=fsm) box_lift_fsm_events {
+    evt E_STEP,
+    evt E_HOLD_ENTERED,
+    evt E_HELD
+}
+
+fsm (ns=fsm) box_lift_fsm {
+    description: "Hold both arms at the poses they start in; done once both have stayed put for 5 s."
+
+    states {
+        S_START,
+        S_HOLD,
+        S_DONE
+    }
+
+    evt loop: <box_lift_fsm_events>
+
+    start: <S_START>
+    end:   <S_DONE>
+
+    transitions {
+        T_START_HOLD { from: <S_START>, to: <S_HOLD> },
+        T_HOLD_DONE  { from: <S_HOLD>,  to: <S_DONE> }
+    }
+
+    reactions {
+        R_STEP_START {
+            when: <box_lift_fsm_events.E_STEP>,
+            do:   <T_START_HOLD>,
+            fires { <box_lift_fsm_events.E_HOLD_ENTERED> }
+        },
+        R_HELD {
+            when: <box_lift_fsm_events.E_HELD>,
+            do:   <T_HOLD_DONE>
+        }
+    }
+}
